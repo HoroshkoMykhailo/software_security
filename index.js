@@ -85,6 +85,49 @@ app.post("/api/login", async (req, res) => {
   }
 });
 
+app.post("/api/register", async (req, res) => {
+  const { email, password } = req.body;
+
+  try {
+    const tokenResponse = await fetch(`https://${AUTH_DOMAIN}/oauth/token`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client_id: CLIENT_ID,
+        client_secret: CLIENT_SECRET,
+        audience: `https://${AUTH_DOMAIN}/api/v2/`,
+        grant_type: "client_credentials",
+      }),
+    });
+
+    const { access_token } = await tokenResponse.json();
+
+    const userResponse = await fetch(`https://${AUTH_DOMAIN}/api/v2/users`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        email,
+        password,
+        connection: "Username-Password-Authentication",
+      }),
+    });
+
+    if (!userResponse.ok) {
+      const err = await userResponse.json();
+      return res.status(400).json(err);
+    }
+
+    const user = await userResponse.json();
+    res.json(user);
+  } catch (err) {
+    console.error(err);
+    res.status(500).send("Server error");
+  }
+});
+
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`);
 });
