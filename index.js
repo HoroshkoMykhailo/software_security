@@ -69,7 +69,7 @@ app.post("/api/login", async (req, res) => {
         password: password,
         client_id: CLIENT_ID,
         client_secret: CLIENT_SECRET,
-        scope: "openid profile email",
+        scope: "openid profile email offline_access",
       }),
     });
 
@@ -78,6 +78,10 @@ app.post("/api/login", async (req, res) => {
     }
 
     const data = await response.json();
+    data.expires_at = Date.now() + data.expires_in * 1000;
+
+    console.log(data);
+
     return res.json(data);
   } catch (err) {
     console.error(err);
@@ -122,6 +126,34 @@ app.post("/api/register", async (req, res) => {
 
     const user = await userResponse.json();
     res.json(user);
+  } catch (err) {
+    console.error(err);
+    res.status(500).send("Server error");
+  }
+});
+
+app.post("/api/refresh", async (req, res) => {
+  const { refresh_token } = req.body;
+
+  try {
+    const response = await fetch(`https://${AUTH_DOMAIN}/oauth/token`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        grant_type: "refresh_token",
+        client_id: CLIENT_ID,
+        client_secret: CLIENT_SECRET,
+        refresh_token,
+      }),
+    });
+
+    if (!response.ok) {
+      return res.status(401).json({ error: "Invalid refresh token" });
+    }
+
+    const data = await response.json();
+    data.expires_at = Date.now() + data.expires_in * 1000;
+    return res.json(data);
   } catch (err) {
     console.error(err);
     res.status(500).send("Server error");
