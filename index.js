@@ -4,6 +4,8 @@ const path = require("path");
 const port = 3000;
 const fetch = require("node-fetch");
 const dotenv = require("dotenv");
+const { auth } = require("express-oauth2-jwt-bearer");
+
 dotenv.config();
 
 const app = express();
@@ -13,7 +15,13 @@ app.use(bodyParser.urlencoded({ extended: true }));
 const AUTH_DOMAIN = process.env.AUTH_DOMAIN;
 const CLIENT_ID = process.env.CLIENT_ID;
 const CLIENT_SECRET = process.env.CLIENT_SECRET;
+const AUDIENCE = process.env.AUDIENCE;
 const SESSION_KEY = "Authorization";
+
+const checkJwt = auth({
+  audience: AUDIENCE,
+  issuerBaseURL: `https://${AUTH_DOMAIN}/`,
+});
 
 app.use(async (req, res, next) => {
   const token = req.get(SESSION_KEY);
@@ -69,6 +77,7 @@ app.post("/api/login", async (req, res) => {
         password: password,
         client_id: CLIENT_ID,
         client_secret: CLIENT_SECRET,
+        audience: AUDIENCE,
         scope: "openid profile email offline_access",
       }),
     });
@@ -79,8 +88,6 @@ app.post("/api/login", async (req, res) => {
 
     const data = await response.json();
     data.expires_at = Date.now() + data.expires_in * 1000;
-
-    console.log(data);
 
     return res.json(data);
   } catch (err) {
@@ -158,6 +165,13 @@ app.post("/api/refresh", async (req, res) => {
     console.error(err);
     res.status(500).send("Server error");
   }
+});
+
+app.get("/protected", checkJwt, (req, res) => {
+  res.json({
+    message: "Access granted to protected route",
+    user: req.auth,
+  });
 });
 
 app.listen(port, () => {

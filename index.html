@@ -10,6 +10,8 @@
   <body>
     <main id="main-holder">
       <a href="/logout" id="logout">Logout</a>
+      <button id="get-restricted" style="display: none">Get Restricted</button>
+      <p id="restricted-output"></p>
 
       <h1 id="form-header">Login</h1>
 
@@ -92,6 +94,11 @@
       box-shadow: 0px 0px 5px 2px black;
     }
 
+    #restricted-output {
+      width: 80%;
+      text-align: center;
+    }
+
     #login-error-msg-holder,
     #register-error-msg-holder {
       width: 100%;
@@ -168,6 +175,8 @@
     const loginErrorMsg = document.getElementById("login-error-msg");
     const registerErrorMsg = document.getElementById("register-error-msg");
     const logoutLink = document.getElementById("logout");
+    const getRestrictedBtn = document.getElementById("get-restricted");
+    const restrictedOutput = document.getElementById("restricted-output");
     loginForm.classList.add("active");
 
     let session = JSON.parse(sessionStorage.getItem("session") || "{}");
@@ -200,6 +209,7 @@
               loginErrorMsg.remove();
               formHeader.remove();
               toggleButton.remove();
+              getRestrictedBtn.style.display = "block";
               mainHolder.append(`Hello ${username} (${email})`);
               logoutLink.style.opacity = 1;
             }
@@ -207,6 +217,24 @@
           .catch(() => sessionStorage.removeItem("session"));
       }
     })();
+
+    getRestrictedBtn.addEventListener("click", async () => {
+      const token = await ensureFreshToken();
+      if (token) {
+        try {
+          const res = await axios.get("/protected", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const { message } = res.data;
+          const { sub } = res.data.user.payload;
+          restrictedOutput.append(`${message} (User ID: ${sub})`);
+        } catch (err) {
+          restrictedOutput.append(
+            "Error: " + (err.response?.data || err.message)
+          );
+        }
+      }
+    });
 
     logoutLink.addEventListener("click", (e) => {
       e.preventDefault();
