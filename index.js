@@ -57,86 +57,54 @@ app.get("/", (req, res) => {
       logout: "http://localhost:3000/logout",
     });
   }
-  res.sendFile(path.join(__dirname + "/index.html"));
+
+  res.sendFile(path.join(__dirname, "index.html"));
 });
 
-app.get("/logout", (req, res) => {
-  res.redirect("/");
+app.get("/callback", async (req, res) => {
+  const code = req.query.code;
+  const tokenRes = await fetch(`https://${AUTH_DOMAIN}/oauth/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      grant_type: "authorization_code",
+      client_id: process.env.CLIENT_ID,
+      client_secret: process.env.CLIENT_SECRET,
+      code,
+      redirect_uri: "http://localhost:3000/callback",
+    }),
+  });
+  const tokens = await tokenRes.json();
+
+  res.send(`
+    <script>
+      sessionStorage.setItem('session', JSON.stringify(${JSON.stringify(
+        tokens
+      )}));
+      window.location.href = '/';
+    </script>
+  `);
 });
 
-app.post("/api/login", async (req, res) => {
-  const { login, password } = req.body;
+app.get("/logout", async (req, res) => {
+  const returnTo = encodeURIComponent("http://localhost:3000");
 
-  try {
-    const response = await fetch(`https://${AUTH_DOMAIN}/oauth/token`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        grant_type: "password",
-        username: login,
-        password: password,
-        client_id: CLIENT_ID,
-        client_secret: CLIENT_SECRET,
-        audience: AUDIENCE,
-        scope: "openid profile email offline_access",
-      }),
-    });
-
-    if (!response.ok) {
-      return res.status(401).json({ error: "Invalid credentials" });
-    }
-
-    const data = await response.json();
-    data.expires_at = Date.now() + data.expires_in * 1000;
-
-    return res.json(data);
-  } catch (err) {
-    console.error(err);
-    res.status(500).send("Server error");
-  }
+  res.redirect(
+    `https://${AUTH_DOMAIN}/v2/logout?client_id=${CLIENT_ID}&returnTo=${returnTo}`
+  );
 });
 
-app.post("/api/register", async (req, res) => {
-  const { email, password } = req.body;
+app.get("/login", async (req, res) => {
+  const params = new URLSearchParams({
+    client_id: process.env.CLIENT_ID,
+    redirect_uri: "http://localhost:3000/callback",
+    response_type: "code",
+    response_mode: "query",
+    scope: "openid profile email offline_access",
+    audience: AUDIENCE,
+  });
 
-  try {
-    const tokenResponse = await fetch(`https://${AUTH_DOMAIN}/oauth/token`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        client_id: CLIENT_ID,
-        client_secret: CLIENT_SECRET,
-        audience: `https://${AUTH_DOMAIN}/api/v2/`,
-        grant_type: "client_credentials",
-      }),
-    });
-
-    const { access_token } = await tokenResponse.json();
-
-    const userResponse = await fetch(`https://${AUTH_DOMAIN}/api/v2/users`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${access_token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        email,
-        password,
-        connection: "Username-Password-Authentication",
-      }),
-    });
-
-    if (!userResponse.ok) {
-      const err = await userResponse.json();
-      return res.status(400).json(err);
-    }
-
-    const user = await userResponse.json();
-    res.json(user);
-  } catch (err) {
-    console.error(err);
-    res.status(500).send("Server error");
-  }
+  res.redirect(`https://${AUTH_DOMAIN}/authorize?${params.toString()}`);
 });
 
 app.post("/api/refresh", async (req, res) => {
